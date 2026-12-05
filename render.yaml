@@ -1,0 +1,14 @@
+# Magnet Madness on Render (free tier).
+# Each future project gets its own service like this one, with its own permanent URL.
+services:
+  - type: web
+    name: magnet-madness
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /api/config
+    envVars:
+      - key: NODE_ENV
+        value: production
+    # Set DISCORD_CLIENT_ID here later if we enable Discord login names.
