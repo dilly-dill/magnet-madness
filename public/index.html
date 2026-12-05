@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magnet Madness</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>MAGNET <span>MADNESS</span></h1>
+  <p class="sub" id="status">Connecting…</p>
+
+  <!-- Join screen -->
+  <section id="screen-join" class="card hidden">
+    <h2>Join the game</h2>
+    <label>Your name
+      <input id="nameInput" maxlength="24" placeholder="e.g. Alex">
+    </label>
+    <label id="roomLabel">Room code
+      <input id="roomInput" maxlength="12" placeholder="e.g. PLUM">
+    </label>
+    <div class="row">
+      <button class="action" id="joinBtn">Join game</button>
+      <button class="action secondary" id="createBtn">New room</button>
+    </div>
+    <p class="note">Inside Discord, the room is set automatically for everyone in the same Activity. In a browser, share the room code with your friends.</p>
+  </section>
+
+  <!-- Lobby -->
+  <section id="screen-lobby" class="card hidden">
+    <h2>Lobby <span class="roomcode" id="lobbyRoom"></span></h2>
+    <ul id="playerList" class="players"></ul>
+    <p class="note" id="lobbyHint"></p>
+    <button class="action hidden" id="startBtn">Start game</button>
+  </section>
+
+  <!-- Build -->
+  <section id="screen-build" class="hidden">
+    <div class="prompt-card">
+      <div class="prompt-label">Round <span id="roundNum"></span> · The prompt</div>
+      <div class="prompt-text" id="promptText"></div>
+    </div>
+    <div class="timerbar"><div id="timerFill"></div></div>
+    <div class="answer-zone" id="answerZone"><span class="hint">Tap words below to build your answer…</span></div>
+    <div class="tray" id="tray"></div>
+    <div class="row center">
+      <button class="action" id="submitBtn">Submit answer</button>
+      <span class="note" id="buildStatus"></span>
+    </div>
+  </section>
+
+  <!-- Reveal + vote -->
+  <section id="screen-show" class="hidden">
+    <div class="prompt-card">
+      <div class="prompt-label" id="showLabel">The answers</div>
+      <div class="prompt-text" id="showPrompt"></div>
+    </div>
+    <div class="timerbar"><div id="timerFill2"></div></div>
+    <div id="answersList" class="answers"></div>
+    <p class="note center" id="voteHint"></p>
+  </section>
+
+  <!-- Scores -->
+  <section id="screen-scores" class="card hidden">
+    <h2 id="scoresTitle">Scores</h2>
+    <div id="roundResults"></div>
+    <h3>Standings</h3>
+    <ul id="standings" class="players"></ul>
+    <button class="action hidden" id="nextBtn">Next round</button>
+  </section>
+
+  <!-- Final -->
+  <section id="screen-final" class="card hidden">
+    <h2 id="finalTitle">Game over</h2>
+    <ul id="finalStandings" class="players"></ul>
+    <button class="action hidden" id="againBtn">Play again</button>
+  </section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  background: #1e1f22; color: #f2f3f5; min-height: 100vh;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 24px 14px 48px;
+}
+h1 { font-size: 22px; letter-spacing: .4px; }
+h1 span { color: #f0b84a; }
+.sub { color: #b5bac1; font-size: 13px; margin: 6px 0 18px; }
+.hidden { display: none !important; }
+.card {
+  background: #2b2d31; border: 1px solid #3f4147; border-radius: 14px;
+  max-width: 560px; width: 100%; padding: 22px 24px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.35);
+}
+.card h2 { font-size: 19px; margin-bottom: 12px; }
+.card h3 { font-size: 15px; margin: 16px 0 8px; color: #b5bac1; }
+.card label { display: block; font-size: 13px; color: #b5bac1; margin-bottom: 12px; }
+.card input {
+  display: block; width: 100%; margin-top: 5px; padding: 10px 12px;
+  background: #1e1f22; border: 1px solid #4e5058; border-radius: 8px;
+  color: #f2f3f5; font-size: 16px;
+}
+.roomcode { color: #f0b84a; font-family: monospace; }
+.row { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+.row.center { justify-content: center; }
+button.action {
+  background: #5865f2; color: #fff; border: none; cursor: pointer;
+  font-size: 15px; font-weight: 600; padding: 11px 20px; border-radius: 8px;
+}
+button.action.secondary { background: #3f4147; }
+button.action:hover { filter: brightness(1.12); }
+.note { color: #b5bac1; font-size: 13px; margin-top: 12px; line-height: 1.45; }
+.note.center { text-align: center; }
+.players { list-style: none; }
+.players li {
+  padding: 8px 10px; background: #1e1f22; border-radius: 8px; margin-bottom: 6px;
+  display: flex; justify-content: space-between; font-size: 15px;
+}
+.players li .tag { color: #f0b84a; font-size: 12px; margin-left: 8px; }
+.players li.off { opacity: .45; }
+.prompt-card {
+  background: #2b2d31; border: 1px solid #3f4147; border-radius: 14px;
+  max-width: 560px; width: 100%; padding: 20px 24px; text-align: center;
+  box-shadow: 0 8px 24px rgba(0,0,0,.35); margin: 0 auto;
+}
+.prompt-label { font-size: 11px; letter-spacing: 2px; color: #f0b84a; text-transform: uppercase; }
+.prompt-text { font-size: 23px; font-weight: 600; margin-top: 8px; line-height: 1.3; }
+.timerbar {
+  max-width: 560px; width: 100%; height: 6px; background: #111214;
+  border-radius: 3px; margin: 14px auto 0; overflow: hidden;
+}
+.timerbar > div { height: 100%; background: #f0b84a; width: 100%; transition: width .5s linear; }
+.answer-zone {
+  max-width: 560px; width: 100%; min-height: 88px; margin: 16px auto 0;
+  background: #111214; border: 1px dashed #4e5058; border-radius: 12px;
+  padding: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start;
+}
+.answer-zone .hint { color: #6d6f78; font-size: 14px; margin: auto; }
+.tray {
+  max-width: 560px; width: 100%; margin: 16px auto 0;
+  display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+}
+.magnet {
+  background: #f5f2ea; color: #1c1c1c; border: none; cursor: pointer;
+  font-family: Georgia, "Times New Roman", serif; font-size: 17px;
+  padding: 7px 12px 8px; border-radius: 3px;
+  box-shadow: 0 2px 0 rgba(0,0,0,.45);
+}
+.magnet.used { opacity: .18; pointer-events: none; }
+.magnet.in-answer { background: #f0b84a; cursor: pointer; }
+section#screen-build, section#screen-show { width: 100%; max-width: 560px; }
+.answers { margin-top: 18px; display: flex; flex-direction: column; gap: 10px; }
+.answer-card {
+  background: #111214; border: 1px solid #3f4147; border-radius: 12px;
+  padding: 14px 16px; font-family: Georgia, serif; font-size: 19px; line-height: 1.5;
+  animation: pop .3s ease;
+}
+.answer-card .meta { font-family: "Segoe UI", system-ui, sans-serif; font-size: 12px; color: #b5bac1; margin-top: 8px; }
+.answer-card.votable { cursor: pointer; }
+.answer-card.votable:hover { border-color: #f0b84a; }
+.answer-card.picked { border-color: #f0b84a; background: #26240f; }
+.answer-card.mine { opacity: .65; }
+@keyframes pop { from { transform: scale(.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
