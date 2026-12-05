@@ -182,8 +182,18 @@ wss.on("connection", (ws) => {
       const code = String(msg.room || "LOBBY").toUpperCase().slice(0, 64);
       room = rooms.get(code) || makeRoom(code);
       rooms.set(code, room);
-      me = { id: nextPlayerId++, name: String(msg.name || "Player").slice(0, 24) || "Player", ws, score: 0, connected: true, isHost: room.players.size === 0 };
-      room.players.set(me.id, me);
+      // Resume: a reconnecting client that sends its previous player id gets
+      // its seat back (same tray, score and host status), if that seat exists.
+      const resumeId = Number(msg.resumeId);
+      const existing = Number.isInteger(resumeId) ? room.players.get(resumeId) : null;
+      if (existing) {
+        me = existing;
+        me.ws = ws;
+        me.connected = true;
+      } else {
+        me = { id: nextPlayerId++, name: String(msg.name || "Player").slice(0, 24) || "Player", ws, score: 0, connected: true, isHost: room.players.size === 0 };
+        room.players.set(me.id, me);
+      }
       broadcast(room);
       return;
     }
@@ -230,6 +240,7 @@ wss.on("connection", (ws) => {
   });
   ws.on("close", () => {
     if (!me || !room) return;
+    if (me.ws !== ws) return; // a newer socket already took over this seat
     me.connected = false;
     me.ws = null;
     if (activePlayers(room).length === 0) {
