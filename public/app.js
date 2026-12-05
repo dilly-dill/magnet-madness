@@ -1,14 +1,37 @@
 // Magnet Madness client.
 // Works two ways: inside Discord (Embedded App SDK, room = activity instance)
 // or in a plain browser (room code). Game state comes from the server.
+//
+// Build-phase rule that fixes the old bugs: during a round, the tray and the
+// answer area are rendered ONLY from the local `placed` model (tray slot
+// indices). Server state updates refresh status text and the timer, never the
+// tray DOM, so another player submitting can no longer disturb your answer.
+// After your first submit, every edit auto-resubmits, so what you see is
+// always what the server has.
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 let ws = null;
 let state = null;
-let myAnswer = []; // words I have placed, in order
-let lastTrayKey = "";
+let placed = []; // tray slot indices, in answer order
+let submittedOnce = false;
+let builtForKey = ""; // "round|tray..." the tray DOM was built for
 let timerInt = null;
+let myName = "";
+let myRoom = "";
+let resendTimer = null;
+let reconnectTries = 0;
+
+const FRAGMENTS = new Set(["n't", "'s", "'ll", "'re", "'ve", "ing", "ed", "ly", "s", "er", "est", "un", "re", "!", "?", "..."]);
+function smartJoin(words) {
+  let out = "";
+  for (const w of words) {
+    if (!out) out = w;
+    else if (FRAGMENTS.has(w)) out += w;
+    else out += " " + w;
+  }
+  return out;
+}
 
 const screens = ["screen-join", "screen-lobby", "screen-build", "screen-show", "screen-scores", "screen-final"];
 function show(id) {
@@ -43,11 +66,28 @@ async function initDiscord() {
 
 // --- Connection ---
 function connect(room, name) {
+  myRoom = room; myName = name;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   ws = new WebSocket(`${proto}://${location.host}/`);
-  ws.onopen = () => ws.send(JSON.stringify({ type: "join", room, name }));
-  ws.onmessage = (ev) => { state = JSON.parse(ev.data); render(); };
-  ws.onclose = () => setStatus("Disconnected. Refresh to rejoin.");
+  ws.onopen = () => {
+    reconnectTries = 0;
+    const resumeId = sessionStorage.getItem("mm-player-" + room);
+    ws.send(JSON.stringify({ type: "join", room, name, resumeId: resumeId ? Number(resumeId) : undefined }));
+  };
+  ws.onmessage = (ev) => {
+    state = JSON.parse(ev.data);
+    if (state.you) sessionStorage.setItem("mm-player-" + room, String(state.you));
+    render();
+  };
+  ws.onclose = () => {
+    if (reconnectTries < 5) {
+      reconnectTries += 1;
+      setStatus("Connection wobbled. Rejoining your seat…");
+      setTimeout(() => connect(myRoom, myName), 2000);
+    } else {
+      setStatus("Disconnected. Refresh to rejoin.");
+    }
+  };
   setStatus("Connected to room " + room);
 }
 function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
@@ -82,85 +122,116 @@ function renderLobby() {
     : state.isHost ? "Ready when you are." : "Waiting for the host to start.";
 }
 
-function startTimer(fillEl) {
+function startTimer(fillEl, totalMs) {
   if (timerInt) clearInterval(timerInt);
-  const total = fillEl === "timerFill" ? 75000 : 40000;
   timerInt = setInterval(() => {
     if (!state?.deadline) { $(fillEl).style.width = "100%"; return; }
     const left = Math.max(0, state.deadline - Date.now());
-    $(fillEl).style.width = Math.min(100, (left / total) * 100) + "%";
+    $(fillEl).style.width = Math.min(100, (left / totalMs) * 100) + "%";
   }, 250);
 }
 
+// --- Build phase ---
 function renderBuild() {
   show("screen-build");
   $("roundNum").textContent = state.round + " of " + state.roundsTotal;
   $("promptText").textContent = state.prompt || "";
-  startTimer("timerFill");
-  const trayKey = (state.tray || []).join("|") + "#" + state.round;
-  if (trayKey !== lastTrayKey) {
-    lastTrayKey = trayKey;
-    myAnswer = state.myAnswer ? [...state.myAnswer] : [];
-    buildTray();
+  startTimer("timerFill", 75000);
+  const key = state.round + "|" + (state.tray || []).join("|");
+  if (key !== builtForKey) {
+    // New round (or first sight of this tray): reset the local model.
+    builtForKey = key;
+    placed = [];
+    submittedOnce = false;
+    if (state.myAnswer && state.tray) {
+      // We already have an answer on the server (e.g. after a reconnect):
+      // rebuild `placed` from it so the screen matches the server.
+      const pool = state.tray.map((w, i) => ({ w, i }));
+      for (const w of state.myAnswer) {
+        const slot = pool.find(s => s.w === w);
+        if (slot) { placed.push(slot.i); pool.splice(pool.indexOf(slot), 1); }
+      }
+      submittedOnce = placed.length > 0;
+    }
+    buildTrayDom();
+    renderAnswerZone();
   }
-  const submitted = !!state.myAnswer;
-  $("buildStatus").textContent = submitted
-    ? "Answer in. Waiting for everyone else…"
-    : state.players.filter(p => p.connected && state.players.find(q => q.id === p.id)).length + " players in";
-  $("submitBtn").textContent = submitted ? "Update answer" : "Submit answer";
-  renderAnswerZone();
+  // Status text only from here on; the tray DOM is left alone.
+  const submittedCount = state.players.filter(p => p.connected && state.players.find(q => q.id === p.id) && p.submitted).length;
+  const totalCount = state.players.filter(p => p.connected).length;
+  $("buildStatus").textContent = submittedOnce
+    ? "Answer locked in. Keep editing if you like, it updates automatically."
+    : `${submittedCount} of ${totalCount} answers in`;
+  $("submitBtn").classList.toggle("hidden", submittedOnce);
 }
-function buildTray() {
+function buildTrayDom() {
   const tray = $("tray");
   tray.innerHTML = "";
   (state.tray || []).forEach((word, i) => {
     const b = document.createElement("button");
-    b.className = "magnet" + (myAnswer.includes(word) && countIn(myAnswer, word) >= countIn(state.tray.slice(0, i + 1), word) ? " used" : "");
+    b.className = "magnet";
     b.textContent = word;
+    b.dataset.slot = i;
     b.style.transform = `rotate(${(Math.sin(i * 7.3) * 2).toFixed(1)}deg)`;
     b.addEventListener("click", () => {
-      if (b.classList.contains("used")) return;
-      b.classList.add("used");
-      myAnswer.push(word);
+      if (placed.includes(i)) return;
+      placed.push(i);
+      refreshTrayMarks();
       renderAnswerZone();
+      queueResubmit();
     });
     tray.appendChild(b);
   });
-  renderAnswerZone();
+  refreshTrayMarks();
 }
-function countIn(arr, w) { return arr.filter(x => x === w).length; }
+function refreshTrayMarks() {
+  $("tray").querySelectorAll(".magnet").forEach(b => {
+    b.classList.toggle("used", placed.includes(Number(b.dataset.slot)));
+  });
+}
 function renderAnswerZone() {
   const zone = $("answerZone");
   zone.innerHTML = "";
-  if (myAnswer.length === 0) {
+  if (placed.length === 0) {
     zone.innerHTML = '<span class="hint">Tap words below to build your answer…</span>';
     return;
   }
-  myAnswer.forEach((word, idx) => {
+  placed.forEach((slot, pos) => {
     const m = document.createElement("button");
     m.className = "magnet in-answer";
-    m.textContent = word;
+    m.textContent = state.tray[slot];
     m.addEventListener("click", () => {
-      myAnswer.splice(idx, 1);
-      lastTrayKey = ""; // force tray rebuild to un-grey the word
-      buildTray();
+      placed.splice(pos, 1);
+      refreshTrayMarks();
+      renderAnswerZone();
+      queueResubmit();
     });
     zone.appendChild(m);
   });
 }
+function currentWords() { return placed.map(slot => state.tray[slot]); }
+function queueResubmit() {
+  if (!submittedOnce) return;
+  clearTimeout(resendTimer);
+  resendTimer = setTimeout(() => {
+    const words = currentWords();
+    if (words.length) send({ type: "submit", words });
+  }, 300);
+}
 
+// --- Reveal / vote ---
 function renderShow() {
   show("screen-show");
   const voting = state.phase === "vote";
   $("showLabel").textContent = voting ? "Vote for the funniest" : "The answers";
   $("showPrompt").textContent = state.prompt || "";
-  startTimer("timerFill2");
+  startTimer("timerFill2", 40000);
   const list = $("answersList");
   list.innerHTML = "";
   for (const a of state.answers) {
     const div = document.createElement("div");
     div.className = "answer-card" + (voting && !a.mine ? " votable" : "") + (a.mine ? " mine" : "") + (state.myVote === a.id ? " picked" : "");
-    div.textContent = a.words.join(" ");
+    div.textContent = smartJoin(a.words);
     if (a.author) {
       const meta = document.createElement("div");
       meta.className = "meta";
@@ -180,13 +251,12 @@ function renderScores() {
   $("scoresTitle").textContent = "Round " + state.round + " results";
   const rr = $("roundResults");
   rr.innerHTML = "";
-  const list = $("answersList"); // not on this screen; answers shown below via results only
   const resDiv = document.createElement("div");
   resDiv.className = "answers";
   for (const a of state.answers) {
     const div = document.createElement("div");
     div.className = "answer-card";
-    div.textContent = a.words.join(" ");
+    div.textContent = smartJoin(a.words);
     const meta = document.createElement("div");
     meta.className = "meta";
     meta.textContent = `by ${a.author || "someone"} · ${a.votes} vote${a.votes === 1 ? "" : "s"}`;
@@ -216,8 +286,11 @@ function escapeHtml(s) {
 
 // --- Wire up ---
 $("submitBtn").addEventListener("click", () => {
-  if (myAnswer.length === 0) return;
-  send({ type: "submit", words: myAnswer });
+  const words = currentWords();
+  if (words.length === 0) return;
+  submittedOnce = true;
+  send({ type: "submit", words });
+  renderBuild();
 });
 $("startBtn").addEventListener("click", () => send({ type: "start" }));
 $("nextBtn").addEventListener("click", () => send({ type: "next" }));
